@@ -4,10 +4,14 @@ import Vision
 
 /// Background-safe helpers for measuring and analysing assets.
 enum Analyzer {
-    static func fileSize(of asset: PHAsset) -> Int64 {
-        PHAssetResource.assetResources(for: asset).reduce(Int64(0)) { sum, r in
+    /// Total bytes of all resources, plus the original filename of the main photo or video.
+    static func sizeAndName(of asset: PHAsset) -> (Int64, String?) {
+        let res = PHAssetResource.assetResources(for: asset)
+        let size = res.reduce(Int64(0)) { sum, r in
             sum + ((r.value(forKey: "fileSize") as? NSNumber)?.int64Value ?? 0)
         }
+        let main = res.first { $0.type == .photo || $0.type == .video } ?? res.first
+        return (size, main?.originalFilename)
     }
 
     /// Synchronous small thumbnail as a CGImage. Call from a background thread.

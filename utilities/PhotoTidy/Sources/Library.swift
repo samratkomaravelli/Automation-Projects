@@ -21,6 +21,7 @@ final class Library: ObservableObject {
     @Published var similarThreshold: Double = 0.30 { didSet { recomputeGroups() } }
     @Published var blurThreshold: Double = 60
 
+    @Published private(set) var deletedLog = DeletedLog.load()
     private var pairs: [Pair] = []
     private var index: [String: Int] = [:]
 
@@ -46,7 +47,10 @@ final class Library: ObservableObject {
             let r = PHAsset.fetchAssets(with: opts)
             var out: [Item] = []
             out.reserveCapacity(r.count)
-            r.enumerateObjects { a, _, _ in out.append(Item(asset: a, size: cache.sizes[a.localIdentifier] ?? -1)) }
+            r.enumerateObjects { a, _, _ in
+                let id = a.localIdentifier
+                out.append(Item(asset: a, size: cache.sizes[id] ?? -1, filename: cache.names[id]))
+            }
             return out
         }.value
         items = loaded
@@ -64,15 +68,17 @@ final class Library: ObservableObject {
     }
 
     private func measureSizes() async {
-        let missing = items.filter { $0.size < 0 }.map(\.asset)
+        let missing = items.filter { $0.size < 0 || $0.filename == nil }.map(\.asset)
         guard !missing.isEmpty else { return }
         sizeProgress = 0
         var done = 0
         for chunk in missing.chunked(400) {
-            let res: [(String, Int64)] = await Task.detached(priority: .utility) {
-                chunk.map { ($0.localIdentifier, Analyzer.fileSize(of: $0)) }
+            let res: [(String, Int64, String?)] = await Task.detached(priority: .utility) {
+                chunk.map { a in let (s, n) = Analyzer.sizeAndName(of: a); return (a.localIdentifier, s, n) }
             }.value
-            for (id, s) in res { if let i = index[id] { items[i].size = s } }
+            for (id, s, n) in res {
+                if let i = index[id] { items[i].size = s; items[i].filename = n ?? "" }
+            }
             done += chunk.count
             sizeProgress = Double(done) / Double(missing.count)
         }
@@ -83,7 +89,10 @@ final class Library: ObservableObject {
 
     func saveCache() {
         var c = Cache()
-        for it in items where it.size >= 0 { c.sizes[it.id] = it.size }
+        for it in items {
+            if it.size >= 0 { c.sizes[it.id] = it.size }
+            if let n = it.filename { c.names[it.id] = n }
+        }
         c.blur = blur
         c.pairs = pairs
         c.lastScan = lastScan
@@ -93,6 +102,16 @@ final class Library: ObservableObject {
     // MARK: Lookups
 
     func item(_ id: String) -> Item? { index[id].map { items[$0] } }
+
+    /// True once every item's filename is known (needed to match iPhone photos).
+    var namesReady: Bool { sizeProgress == nil && !loading }
+
+    /// stem -> Mac items with that filename stem, for matching iPhone photos.
+    func stemIndex() -> [String: [Item]] {
+        var out: [String: [Item]] = [:]
+        for it in items { if let n = it.filename, !n.isEmpty { out[matchStem(n), default: []].append(it) } }
+        return out
+    }
 
     var totalBytes: Int64 { items.reduce(0) { $0 + $1.bytes } }
 
@@ -258,6 +277,11 @@ final class Library: ObservableObject {
 
     func delete(_ ids: Set<String>) async -> Bool {
         let assets = PHAsset.fetchAssets(withLocalIdentifiers: Array(ids), options: nil)
+        let toLog: [(String, Date)] = ids.compactMap { id in
+            guard let it = item(id), let d = it.date else { return nil }
+            let name = (it.filename?.isEmpty == false ? it.filename : nil) ?? Analyzer.sizeAndName(of: it.asset).1
+            return name.map { ($0, d) }
+        }
         do {
             try await PHPhotoLibrary.shared().performChanges {
                 PHAssetChangeRequest.deleteAssets(assets)
@@ -270,6 +294,10 @@ final class Library: ObservableObject {
             }
             return false
         }
+        var log = DeletedLog.load()
+        for (n, d) in toLog { log.add(filename: n, date: d) }
+        log.save()
+        deletedLog = log
         remove(ids)
         return true
     }

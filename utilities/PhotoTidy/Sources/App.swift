@@ -4,11 +4,13 @@ import Photos
 @main
 struct PhotoTidyApp: App {
     @StateObject private var lib = Library()
+    @StateObject private var phone = PhoneManager()
 
     var body: some Scene {
         WindowGroup("PhotoTidy") {
             RootView()
                 .environmentObject(lib)
+                .environmentObject(phone)
                 .frame(minWidth: 1050, minHeight: 680)
         }
     }
@@ -16,6 +18,7 @@ struct PhotoTidyApp: App {
 
 struct RootView: View {
     @EnvironmentObject var lib: Library
+    @EnvironmentObject var phone: PhoneManager
 
     var body: some View {
         Group {
@@ -27,12 +30,12 @@ struct RootView: View {
         }
         .task { await lib.start() }
         .overlay {
-            if let msg = lib.busy {
+            if let msg = lib.busy ?? phone.busy {
                 ZStack {
                     Color.black.opacity(0.25).ignoresSafeArea()
                     VStack(spacing: 14) {
                         Text(msg).font(.headline)
-                        if let p = lib.busyProgress { ProgressView(value: p).frame(width: 320) } else { ProgressView() }
+                        if let p = lib.busyProgress ?? phone.busyProgress { ProgressView(value: p).frame(width: 320) } else { ProgressView() }
                     }
                     .padding(28)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -53,7 +56,7 @@ struct AccessView: View {
         VStack(spacing: 16) {
             Image(systemName: "photo.on.rectangle.angled").font(.system(size: 56)).foregroundStyle(.secondary)
             Text("PhotoTidy needs access to your Photos library").font(.title2.bold())
-            Text("Everything stays on this Mac. Nothing is deleted without you choosing it and macOS asking you to confirm.")
+            Text("Everything stays on this Mac. Nothing is deleted unless you choose it and confirm.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
             if lib.denied {
                 Button("Open Privacy Settings") {
@@ -80,6 +83,7 @@ struct MainView: View {
             List(selection: $nav) {
                 Section {
                     Label("Overview", systemImage: "chart.pie").tag(Nav.overview)
+                    Label("iPhone (cable)", systemImage: "iphone").tag(Nav.phone)
                 }
                 Section("Free up space") {
                     ForEach(Category.allCases) { cat in
@@ -101,6 +105,8 @@ struct MainView: View {
             switch nav ?? .overview {
             case .overview:
                 OverviewView(nav: $nav)
+            case .phone:
+                PhoneView()
             case .cat(.similar):
                 SimilarView()
             case .cat(let c):

@@ -27,7 +27,7 @@ struct OverviewView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Overview").font(.largeTitle.bold())
-            Text("Your Mac's Photos library, which iCloud keeps in sync with your iPhone.")
+            Text("Your Mac's Photos library. To free space on the iPhone itself, use iPhone (cable) in the sidebar.")
                 .foregroundStyle(.secondary)
         }
     }
@@ -122,9 +122,9 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("How deleting works", systemImage: "info.circle").font(.headline)
                 Text("""
-                Deleted items move to Recently Deleted in Photos on all your devices, including your iPhone, and stay there for 30 days. \
-                To get the space back straight away, empty Recently Deleted in Photos. \
-                On your iPhone, Settings › Photos › Optimize iPhone Storage keeps small versions on the phone and full ones in iCloud.
+                Deleting here moves items to Recently Deleted in Photos on this Mac (and in iCloud, if this Mac uses iCloud Photos), where they stay for 30 days. \
+                It reaches your iPhone only if the iPhone also has iCloud Photos turned on. If it doesn't, use iPhone (cable) to remove photos from the phone that are already on this Mac. \
+                PhotoTidy remembers what you delete, so the iPhone screen can recognise those photos too.
                 """)
                 .font(.callout).foregroundStyle(.secondary)
             }

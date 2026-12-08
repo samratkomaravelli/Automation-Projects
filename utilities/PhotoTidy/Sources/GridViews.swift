@@ -207,7 +207,7 @@ struct ActionBar: View {
                             isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await doDelete(selected) } }
         } message: {
-            Text("They move to Recently Deleted on this Mac and your iPhone, and you can get them back for 30 days. macOS will ask you to confirm too.")
+            Text("They move to Recently Deleted in Photos, and you can get them back for 30 days. macOS will ask you to confirm too.")
         }
         .sheet(isPresented: $albumSheet) {
             VStack(alignment: .leading, spacing: 12) {
