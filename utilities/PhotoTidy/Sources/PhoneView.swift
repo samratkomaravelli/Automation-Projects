@@ -152,9 +152,11 @@ private struct PhoneReadyView: View {
                 Task {
                     let r = await phone.delete(chosen)
                     selected.subtract(chosen.map(\.id))
-                    result = r.failed == 0
-                        ? "Removed \(r.removed.formatted()) items from the iPhone"
-                        : "Removed \(r.removed.formatted()) items. \(r.failed.formatted()) couldn't be removed."
+                    result = r.stopped
+                        ? "Stopped. Removed \(r.removed.formatted()) items; the rest are still on the iPhone."
+                        : r.failed == 0
+                            ? "Removed \(r.removed.formatted()) items from the iPhone"
+                            : "Removed \(r.removed.formatted()) items. \(r.failed.formatted()) couldn't be removed."
                 }
             }
         } message: {

@@ -36,6 +36,13 @@ struct RootView: View {
                     VStack(spacing: 14) {
                         Text(msg).font(.headline)
                         if let p = lib.busyProgress ?? phone.busyProgress { ProgressView(value: p).frame(width: 320) } else { ProgressView() }
+                        if let detail = phone.busyDetail, lib.busy == nil {
+                            Text(detail).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        if phone.canStop && lib.busy == nil {
+                            Button("Stop") { phone.requestStop() }
+                                .help("Finish the current small batch, then stop. Nothing already removed is undone.")
+                        }
                     }
                     .padding(28)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))

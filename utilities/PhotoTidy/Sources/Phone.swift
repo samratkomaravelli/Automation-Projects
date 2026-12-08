@@ -60,6 +60,11 @@ final class PhoneManager: NSObject, ObservableObject {
     @Published private(set) var peopleError: String?
     @Published var busy: String?
     @Published var busyProgress: Double?
+    @Published var busyDetail: String?          // e.g. "1,200 of 3,000 removed · about 4 min left"
+    @Published var canStop = false
+    private var stopRequested = false
+
+    func requestStop() { stopRequested = true; busyDetail = "Stopping after this batch…" }
 
     private var browser: ICDeviceBrowser?
     private var camera: ICCameraDevice?
@@ -207,26 +212,61 @@ final class PhoneManager: NSObject, ObservableObject {
 
     // MARK: Deleting
 
-    /// Deletes files from the iPhone in batches. Returns how many are gone afterwards.
-    func delete(_ targets: [PhoneFile]) async -> (removed: Int, failed: Int) {
-        guard let cam = camera else { return (0, targets.count) }
-        busy = "Removing \(targets.count.formatted()) items from \(deviceName)…"
+    /// Deletes files from the iPhone in small batches, reporting count and time left.
+    /// Returns how many are gone afterwards, how many failed, and whether you stopped it.
+    func delete(_ targets: [PhoneFile]) async -> (removed: Int, failed: Int, stopped: Bool) {
+        guard let cam = camera else { return (0, targets.count, false) }
+        let total = targets.count
+        busy = "Removing \(total.formatted()) items from \(deviceName)"
         busyProgress = 0
-        defer { busy = nil; busyProgress = nil }
-        let batches = targets.map(\.file).chunked(50)
-        for (n, batch) in batches.enumerated() {
-            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                let p = cam.requestDeleteFiles(batch, deleteFailed: { _ in }, completion: { _, _ in cont.resume() })
-                if p == nil { cont.resume() }
+        busyDetail = "Starting…"
+        canStop = true
+        stopRequested = false
+        defer { busy = nil; busyProgress = nil; busyDetail = nil; canStop = false }
+
+        let started = Date()
+        var processed = 0
+        var failed = 0
+        for batch in targets.map(\.file).chunked(20) {
+            if stopRequested { break }
+            let batchFailed: Int = await withCheckedContinuation { cont in
+                var resumed = false
+                var bad = 0
+                let finish = { (n: Int) in if !resumed { resumed = true; cont.resume(returning: n) } }
+                let p = cam.requestDeleteFiles(batch,
+                                               deleteFailed: { errs in bad += errs.count },
+                                               completion: { _, _ in DispatchQueue.main.async { finish(bad) } })
+                if p == nil { finish(batch.count) }
             }
-            busyProgress = Double(n + 1) / Double(batches.count)
+            processed += batch.count
+            failed += batchFailed
+            busyProgress = Double(processed) / Double(total)
+            busyDetail = progressLine(done: processed - failed, processed: processed, total: total,
+                                      failed: failed, elapsed: Date().timeIntervalSince(started))
         }
-        let before = files.count
+
         let gone = Set(targets.map(\.id))
         refreshFiles()
         let stillThere = files.filter { gone.contains($0.id) }.count
-        _ = before
-        return (targets.count - stillThere, stillThere)
+        return (total - stillThere, stillThere, stopRequested && processed < total)
+    }
+
+    private func progressLine(done: Int, processed: Int, total: Int, failed: Int, elapsed: TimeInterval) -> String {
+        var line = "\(done.formatted()) of \(total.formatted()) removed"
+        if failed > 0 { line += " · \(failed.formatted()) failed" }
+        let remaining = total - processed
+        guard remaining > 0, processed > 0, elapsed > 1 else { return line }
+        let secondsLeft = elapsed / Double(processed) * Double(remaining)
+        return line + " · " + timeLeft(secondsLeft)
+    }
+
+    private func timeLeft(_ s: TimeInterval) -> String {
+        if s < 60 { return "less than a minute left" }
+        let f = DateComponentsFormatter()
+        f.allowedUnits = s >= 3600 ? [.hour, .minute] : [.minute]
+        f.unitsStyle = .full
+        f.maximumUnitCount = 2
+        return "about \(f.string(from: s) ?? "") left"
     }
 }
 
