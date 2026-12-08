@@ -92,6 +92,34 @@ final class Thumbs {
         return img
     }
 
+    /// Square crop around a person's key face, from the unedited photo.
+    func face(_ person: Person) async -> NSImage? {
+        guard let uuid = person.faceAsset else { return nil }
+        let key = "face|\(person.id)" as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: ["\(uuid)/L0/001"], options: nil).firstObject
+        else { return nil }
+        let full: NSImage? = await withCheckedContinuation { cont in
+            let o = PHImageRequestOptions()
+            o.version = .original
+            o.deliveryMode = .highQualityFormat
+            o.resizeMode = .fast
+            o.isNetworkAccessAllowed = true
+            manager.requestImage(for: asset, targetSize: CGSize(width: 900, height: 900),
+                                 contentMode: .aspectFit, options: o) { img, _ in cont.resume(returning: img) }
+        }
+        guard let full, let cg = full.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let W = Double(cg.width), H = Double(cg.height)
+        // Face position is 0-1 with origin bottom-left; CGImage cropping uses top-left.
+        let side = max(person.size * max(W, H) * 1.6, 40)
+        var r = CGRect(x: person.centerX * W - side / 2, y: (1 - person.centerY) * H - side / 2, width: side, height: side)
+        r = r.intersection(CGRect(x: 0, y: 0, width: W, height: H))
+        guard !r.isNull, let crop = cg.cropping(to: r) else { return nil }
+        let img = NSImage(cgImage: crop, size: .zero)
+        cache.setObject(img, forKey: key)
+        return img
+    }
+
     func playerItem(for asset: PHAsset) async -> AVPlayerItem? {
         await withCheckedContinuation { cont in
             let o = PHVideoRequestOptions()

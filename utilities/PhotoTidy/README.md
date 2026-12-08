@@ -16,7 +16,7 @@ It can also free space on an iPhone that **doesn't** use iCloud Photos: connect 
   - **Safe to remove**: already in the Mac library (matched by filename and capture time), or deleted earlier with PhotoTidy.
   - **Kept by your rules**: on the Mac, but your keep rules hold them on the phone.
   - **Only on iPhone**: not on the Mac. Shown so you can decide, never suggested.
-- **Keep-on-iPhone rules**: keep photos by **year taken**, by **person** (names you've given people in Photos), **favourites**, and the **last N days**.
+- **Keep-on-iPhone rules**: keep photos by **year taken**, by **person** (pick from face pictures of everyone you've confirmed in Photos › People, named or not), **favourites**, and the **last N days**.
 - **Save to folder…**: copy the originals (and edited versions) into `Year/Month` folders, then choose whether to remove them from the library. Only items whose files were all saved can be removed.
 
 ## Safety
@@ -43,7 +43,7 @@ This compiles `Sources/*.swift` into `build/PhotoTidy.app`, signs it ad hoc and 
 
 Each rebuild gets a new ad-hoc signature, so macOS asks for Photos access again after you rebuild.
 
-**People rule:** PhotoKit has no public People API, so PhotoTidy reads people's names from an instant read-only copy of the Photos database. On some Macs this needs **Full Disk Access** (System Settings › Privacy & Security). The app shows a button for it if needed.
+**People rule:** PhotoKit has no public People API, so PhotoTidy reads people and their key faces from an instant read-only copy of the Photos database. On some Macs this needs **Full Disk Access** (System Settings › Privacy & Security). The app shows a button for it if needed.
 
 ## How it works
 

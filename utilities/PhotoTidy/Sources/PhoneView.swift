@@ -219,7 +219,11 @@ private struct RulesCard: View {
         if phone.rules.favorites { parts.append("favourites") }
         if phone.rules.recentDays > 0 { parts.append("last \(phone.rules.recentDays) days") }
         if !phone.rules.years.isEmpty { parts.append(phone.rules.years.sorted().map(String.init).joined(separator: ", ")) }
-        if !phone.rules.people.isEmpty { parts.append(phone.rules.people.sorted().joined(separator: ", ")) }
+        if !phone.rules.people.isEmpty {
+            let named = phone.rules.people.compactMap { phone.people?.byId[$0]?.name }.sorted()
+            let unnamed = phone.rules.people.count - named.count
+            parts.append((named + (unnamed > 0 ? ["\(unnamed) more \(unnamed == 1 ? "person" : "people")"] : [])).joined(separator: ", "))
+        }
         return parts.isEmpty ? "No rules. Everything already on the Mac can be removed." : "Keeping: " + parts.joined(separator: " · ")
     }
 
@@ -238,16 +242,12 @@ private struct RulesCard: View {
         } else if let err = phone.peopleError {
             Text("Couldn't read people from Photos: \(err)").foregroundStyle(.secondary)
         } else if let p = phone.people {
-            if p.counts.isEmpty {
-                Text("No named people yet. In Photos, open People, add names to the faces you care about, then click ↻.")
+            if p.people.isEmpty {
+                Text("No people yet. In Photos, open People and confirm the faces you care about, then click ↻.")
                     .foregroundStyle(.secondary)
             } else {
-                ChipGrid(options: p.counts.map { ("\($0.name) (\($0.photos.formatted()))", $0.name) },
-                         isOn: { phone.rules.people.contains($0) },
-                         toggle: { n in
-                             if phone.rules.people.contains(n) { phone.rules.people.remove(n) } else { phone.rules.people.insert(n) }
-                         })
-                Text("Only photos that are also on the Mac can be checked for people. Name more people in Photos › People to see them here.")
+                FacePicker(people: p.people)
+                Text("Tap a face to keep that person's photos on the iPhone. These are the \(p.people.count) people you've confirmed in Photos on this Mac\(p.namedCount < p.people.count ? ". Name them in Photos › People to see names here" : ""). Only photos that are also on the Mac can be checked.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         } else {
@@ -341,5 +341,67 @@ private struct PhoneThumb: View {
         Text(text).font(.caption2.bold()).lineLimit(1)
             .padding(.horizontal, 5).padding(.vertical, 2)
             .background(color.opacity(0.9), in: Capsule()).foregroundStyle(.white)
+    }
+}
+
+private struct FacePicker: View {
+    @EnvironmentObject var phone: PhoneManager
+    let people: [Person]
+    @State private var showAll = false
+
+    var body: some View {
+        let shown = showAll ? people : Array(people.prefix(24))
+        VStack(alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 78), spacing: 10, alignment: .top)], alignment: .leading, spacing: 12) {
+                ForEach(shown) { p in
+                    FaceChip(person: p, on: phone.rules.people.contains(p.id)) {
+                        if phone.rules.people.contains(p.id) { phone.rules.people.remove(p.id) } else { phone.rules.people.insert(p.id) }
+                    }
+                }
+            }
+            if people.count > 24 {
+                Button(showAll ? "Show fewer" : "Show all \(people.count) people") { showAll.toggle() }
+                    .buttonStyle(.link)
+            }
+        }
+    }
+}
+
+private struct FaceChip: View {
+    let person: Person
+    let on: Bool
+    let toggle: () -> Void
+    @State private var image: NSImage?
+
+    var body: some View {
+        Button(action: toggle) {
+            VStack(spacing: 4) {
+                ZStack {
+                    Circle().fill(.quaternary)
+                    if let image {
+                        Image(nsImage: image).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "person.fill").font(.title2).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 64, height: 64)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(on ? Color.accentColor : .clear, lineWidth: 3))
+                .overlay(alignment: .bottomTrailing) {
+                    if on {
+                        Image(systemName: "lock.circle.fill").font(.title3)
+                            .foregroundStyle(.white, Color.accentColor)
+                    }
+                }
+                Text(person.name ?? "\(person.photos.formatted()) photos")
+                    .font(.caption).lineLimit(1)
+                    .foregroundStyle(person.name == nil ? .secondary : .primary)
+            }
+            .frame(width: 78)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(person.name.map { "\($0) · \(person.photos.formatted()) photos" } ?? "\(person.photos.formatted()) photos")
+        .task(id: person.id) { image = await Thumbs.shared.face(person) }
     }
 }

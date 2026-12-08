@@ -1,12 +1,24 @@
 import Foundation
 import SQLite3
 
-/// Named people from the Photos library. PhotoKit has no public People API, so this reads
-/// a snapshot (an instant APFS clone) of the library database, read-only. Photos itself is
-/// never touched. Needs Full Disk Access on some Macs.
+struct Person: Identifiable, Hashable {
+    let id: String          // Photos' person UUID
+    let name: String?       // nil if you haven't named them
+    var photos: Int
+    // Key face, for the picture: asset UUID and face position (0-1, origin bottom-left).
+    let faceAsset: String?
+    let centerX: Double, centerY: Double, size: Double
+}
+
+/// People from the Photos library: everyone you've named or confirmed in Photos › People.
+/// PhotoKit has no public People API, so this reads a snapshot (an instant APFS clone) of the
+/// library database. Photos itself is never touched. Needs Full Disk Access on some Macs.
 struct PeopleIndex {
-    var namesByAsset: [String: Set<String>] = [:]   // asset UUID -> names
-    var counts: [(name: String, photos: Int)] = []
+    var peopleByAsset: [String: Set<String>] = [:]   // asset UUID -> person ids
+    var people: [Person] = []                        // most photos first
+    var byId: [String: Person] = [:]
+
+    var namedCount: Int { people.filter { $0.name != nil }.count }
 
     enum LoadError: Error { case noAccess, unreadable(String) }
 
@@ -48,28 +60,57 @@ struct PeopleIndex {
             throw LoadError.unreadable("This version of Photos stores people differently")
         }
 
-        let sql = """
-        SELECT a.ZUUID, COALESCE(NULLIF(p.ZFULLNAME, ''), p.ZDISPLAYNAME)
-        FROM ZDETECTEDFACE f
-        JOIN ZASSET a ON a.Z_PK = f.\(assetCol)
-        JOIN ZPERSON p ON p.Z_PK = f.\(personCol)
-        WHERE COALESCE(NULLIF(p.ZFULLNAME, ''), p.ZDISPLAYNAME, '') <> ''
-        """
+        let named = "COALESCE(NULLIF(p.ZFULLNAME, ''), NULLIF(p.ZDISPLAYNAME, ''))"
+        let include = "(\(named) IS NOT NULL OR p.ZVERIFIEDTYPE > 0) AND p.ZTYPE >= 0"
+        let hasKeyFace = columns(h, "ZPERSON").contains("ZKEYFACE")
+        let bestFace = "(SELECT f2.Z_PK FROM ZDETECTEDFACE f2 WHERE f2.\(personCol) = p.Z_PK AND COALESCE(f2.ZHIDDEN, 0) = 0 ORDER BY f2.ZQUALITY DESC LIMIT 1)"
+        let faceRef = hasKeyFace ? "COALESCE(p.ZKEYFACE, \(bestFace))" : bestFace
+
+        var out = PeopleIndex()
+        var list: [String: Person] = [:]
+        try query(h, """
+            SELECT p.ZPERSONUUID, \(named), a.ZUUID, f.ZCENTERX, f.ZCENTERY, f.ZSIZE
+            FROM ZPERSON p
+            LEFT JOIN ZDETECTEDFACE f ON f.Z_PK = \(faceRef)
+            LEFT JOIN ZASSET a ON a.Z_PK = f.\(assetCol)
+            WHERE \(include) AND p.ZPERSONUUID IS NOT NULL
+            """) { row in
+            guard let id = row.text(0) else { return }
+            list[id] = Person(id: id, name: row.text(1), photos: 0, faceAsset: row.text(2),
+                              centerX: row.double(3), centerY: row.double(4), size: row.double(5))
+        }
+        try query(h, """
+            SELECT a.ZUUID, p.ZPERSONUUID
+            FROM ZDETECTEDFACE f
+            JOIN ZASSET a ON a.Z_PK = f.\(assetCol)
+            JOIN ZPERSON p ON p.Z_PK = f.\(personCol)
+            WHERE \(include) AND COALESCE(f.ZHIDDEN, 0) = 0
+            """) { row in
+            guard let u = row.text(0), let pid = row.text(1) else { return }
+            out.peopleByAsset[u, default: []].insert(pid)
+        }
+        var tally: [String: Int] = [:]
+        for ids in out.peopleByAsset.values { for i in ids { tally[i, default: 0] += 1 } }
+        for (id, var p) in list { p.photos = tally[id] ?? 0; list[id] = p }
+        out.people = list.values.filter { $0.photos > 0 }
+            .sorted { ($0.name != nil ? 1 : 0, $0.photos) > ($1.name != nil ? 1 : 0, $1.photos) }
+        out.byId = Dictionary(uniqueKeysWithValues: out.people.map { ($0.id, $0) })
+        return out
+    }
+
+    struct Row {
+        let stmt: OpaquePointer?
+        func text(_ i: Int32) -> String? { sqlite3_column_text(stmt, i).map { String(cString: $0) } }
+        func double(_ i: Int32) -> Double { sqlite3_column_double(stmt, i) }
+    }
+
+    private static func query(_ h: OpaquePointer, _ sql: String, _ each: (Row) -> Void) throws {
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(h, sql, -1, &stmt, nil) == SQLITE_OK else {
             throw LoadError.unreadable(String(cString: sqlite3_errmsg(h)))
         }
         defer { sqlite3_finalize(stmt) }
-
-        var out = PeopleIndex()
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            guard let u = sqlite3_column_text(stmt, 0), let n = sqlite3_column_text(stmt, 1) else { continue }
-            out.namesByAsset[String(cString: u), default: []].insert(String(cString: n))
-        }
-        var tally: [String: Int] = [:]
-        for names in out.namesByAsset.values { for n in names { tally[n, default: 0] += 1 } }
-        out.counts = tally.map { ($0.key, $0.value) }.sorted { $0.photos > $1.photos }
-        return out
+        while sqlite3_step(stmt) == SQLITE_ROW { each(Row(stmt: stmt)) }
     }
 
     private static func columns(_ h: OpaquePointer, _ table: String) -> Set<String> {

@@ -4,7 +4,7 @@ import ImageCaptureCore
 /// Rules for photos that must stay on the iPhone even if they're already on the Mac.
 struct KeepRules: Codable, Equatable {
     var years: Set<Int> = []
-    var people: Set<String> = []
+    var people: Set<String> = []   // Photos person ids
     var favorites = true
     var recentDays = 30          // 0 = off
 
@@ -158,8 +158,10 @@ final class PhoneManager: NSObject, ObservableObject {
         if let cutoff, let d = f.date, d > cutoff { return "Last \(rules.recentDays) days" }
         if let id = f.macItemId, let item = lib.item(id) {
             if rules.favorites && item.asset.isFavorite { return "Favourite" }
-            if !rules.people.isEmpty, let names = people?.namesByAsset[item.uuid],
-               let hit = names.sorted().first(where: { rules.people.contains($0) }) { return hit }
+            if !rules.people.isEmpty, let p = people, let ids = p.peopleByAsset[item.uuid],
+               let hit = ids.first(where: { rules.people.contains($0) }) {
+                return p.byId[hit]?.name ?? "a person you picked"
+            }
         }
         return nil
     }
