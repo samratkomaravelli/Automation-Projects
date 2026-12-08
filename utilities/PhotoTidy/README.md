@@ -1,5 +1,7 @@
 # PhotoTidy
 
+<img src="Resources/AppIcon-1024.png" width="128" alt="PhotoTidy icon">
+
 A native macOS app that helps you free up space in your Photos library: find big videos, duplicates, blurry shots, screenshots and burst extras, then delete them, add them to an album, or save them to an external drive first.
 
 It can also free space on an iPhone that **doesn't** use iCloud Photos: connect it with a cable, and PhotoTidy removes the photos from the phone that are already safely in the Mac's library.
@@ -55,6 +57,7 @@ Each rebuild gets a new ad-hoc signature, so macOS asks for Photos access again 
 | `Sources/Phone.swift` | iPhone connection over USB, keep rules, classification and deleting from the phone |
 | `Sources/People.swift` | Reads named people from a copy of the Photos database |
 | `Sources/*View*.swift`, `App.swift` | The SwiftUI interface |
+| `Tools/make-icon.swift` | Draws the app icon into `Resources/AppIcon.icns` (run `swift Tools/make-icon.swift`) |
 
 Scan results are cached in `~/Library/Application Support/PhotoTidy/cache.json`, so a rescan is only needed after you add a lot of new photos.
 
