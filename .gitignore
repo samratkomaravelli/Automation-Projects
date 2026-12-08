@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Build output
+build/
+dist/
+node_modules/
+.next/
+
+# Secrets — never commit these
+.env
+.env.*
+!.env.example
+env.json
