@@ -206,23 +206,25 @@ final class Library: ObservableObject {
         scanStatus = "Looking at \(photos.count.formatted()) photos…"
         var sharp = [Float?](repeating: nil, count: photos.count)
         var prints = [VNFeaturePrintObservation?](repeating: nil, count: photos.count)
+        var hashes = [UInt64?](repeating: nil, count: photos.count)
         let started = Date()
         var start = 0
         while start < photos.count {
             let end = min(start + 200, photos.count)
             let range = Array(start..<end)
-            let res: [(Int, Float?, VNFeaturePrintObservation?)] = await Task.detached(priority: .userInitiated) {
+            let res: [(Int, Float?, VNFeaturePrintObservation?, UInt64?)] = await Task.detached(priority: .userInitiated) {
                 let box = ResultBox()
                 DispatchQueue.concurrentPerform(iterations: range.count) { k in
                     let i = range[k]
                     guard let cg = Analyzer.thumbnail(assets[i]) else { return }
                     let s = Analyzer.sharpness(cg)
                     let f = wantPrint[i] ? Analyzer.featurePrint(cg) : nil
-                    box.add((i, s, f))
+                    let hsh = wantPrint[i] ? Analyzer.dHash(cg) : nil
+                    box.add((i, s, f, hsh))
                 }
                 return box.items
             }.value
-            for (i, s, f) in res { sharp[i] = s; prints[i] = f }
+            for (i, s, f, hsh) in res { sharp[i] = s; prints[i] = f; hashes[i] = hsh }
             start = end
             scanProgress = Double(start) / Double(photos.count) * 0.95
             let elapsed = Date().timeIntervalSince(started)
@@ -233,19 +235,23 @@ final class Library: ObservableObject {
         scanStatus = "Comparing neighbours…"
         let ids = photos.map(\.id)
         let allPrints = prints
+        let allHashes = hashes
         let win = window
         let found: [Pair] = await Task.detached(priority: .userInitiated) {
             var out: [Pair] = []
             for i in 0..<ids.count {
-                guard let fi = allPrints[i], let di = dates[i] else { continue }
+                guard let di = dates[i] else { continue }
                 var j = i + 1
                 while j < ids.count, let dj = dates[j], dj - di <= win {
-                    if let fj = allPrints[j] {
-                        var d: Float = 9
-                        if (try? fi.computeDistance(&d, to: fj)) != nil, d < 0.7 {
-                            out.append(Pair(a: ids[i], b: ids[j], d: d))
-                        }
+                    var d: Float = 9
+                    if let fi = allPrints[i], let fj = allPrints[j] {
+                        if (try? fi.computeDistance(&d, to: fj)) == nil { d = 9 }
+                    } else if let hi = allHashes[i], let hj = allHashes[j] {
+                        // Fallback without Vision: only near-exact copies (≤ 6 of 64 bits differ).
+                        let bits = (hi ^ hj).nonzeroBitCount
+                        if bits <= 6 { d = Float(bits) / 40 }
                     }
+                    if d < 0.7 { out.append(Pair(a: ids[i], b: ids[j], d: d)) }
                     j += 1
                 }
             }
@@ -297,6 +303,6 @@ final class Library: ObservableObject {
 
 private final class ResultBox: @unchecked Sendable {
     private let lock = NSLock()
-    private(set) var items: [(Int, Float?, VNFeaturePrintObservation?)] = []
-    func add(_ x: (Int, Float?, VNFeaturePrintObservation?)) { lock.lock(); items.append(x); lock.unlock() }
+    private(set) var items: [(Int, Float?, VNFeaturePrintObservation?, UInt64?)] = []
+    func add(_ x: (Int, Float?, VNFeaturePrintObservation?, UInt64?)) { lock.lock(); items.append(x); lock.unlock() }
 }

@@ -54,6 +54,22 @@ enum Analyzer {
         return Float(s2 / n - m * m)
     }
 
+    /// 64-bit difference hash: a cheap fingerprint that matches exact and near-exact copies.
+    /// Used when Vision's feature print isn't available (e.g. in the Simulator).
+    static func dHash(_ img: CGImage) -> UInt64 {
+        let w = 9, h = 8
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                  space: CGColorSpaceCreateDeviceGray(),
+                                  bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        ctx.interpolationQuality = .medium
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let data = ctx.data else { return 0 }
+        let p = data.bindMemory(to: UInt8.self, capacity: w * h)
+        var hash: UInt64 = 0
+        for y in 0..<h { for x in 0..<8 { hash = (hash << 1) | (p[y * w + x] > p[y * w + x + 1] ? 1 : 0) } }
+        return hash
+    }
+
     /// Vision feature print. Distances: near-duplicates ~0.05-0.35, different shots 0.5+.
     static func featurePrint(_ img: CGImage) -> VNFeaturePrintObservation? {
         let r = VNGenerateImageFeaturePrintRequest()

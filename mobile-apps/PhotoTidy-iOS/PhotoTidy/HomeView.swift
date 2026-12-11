@@ -112,9 +112,13 @@ private struct CategoryRow: View {
                 Text("Scan first").font(.subheadline).foregroundStyle(.secondary)
             } else {
                 let r = lib.reclaimable(category)
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(fmtBytes(r.bytes)).font(.subheadline.bold()).monospacedDigit()
-                    Text("\(r.count.formatted()) items").font(.caption2).foregroundStyle(.secondary)
+                if r.count == 0 {
+                    Text("None").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(fmtBytes(r.bytes)).font(.subheadline.bold()).monospacedDigit()
+                        Text("\(r.count.formatted()) items").font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
             }
         }
