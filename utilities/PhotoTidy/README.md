@@ -30,6 +30,12 @@ It can also free space on an iPhone that **doesn't** use iCloud Photos: connect 
 - Photos deleted from the iPhone go to the iPhone's own Recently Deleted.
 - Everything runs locally. Nothing is uploaded.
 
+## Download
+
+Get **PhotoTidy-mac.zip** from the [latest release](https://github.com/samratkomaravelli/Automation-Projects/releases/latest), unzip it and drag **PhotoTidy** into Applications.
+
+The app isn't signed by a registered Apple developer, so macOS blocks it the first time. Right-click it and choose **Open**, or go to System Settings › Privacy & Security and click **Open Anyway**. Or build it yourself (below).
+
 ## Requirements
 
 - macOS 14 (Sonoma) or later

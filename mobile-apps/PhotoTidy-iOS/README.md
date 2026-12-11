@@ -21,7 +21,7 @@ Deleting uses iOS's own photo library, so any number of items goes in **one step
 
 ## Install
 
-`./build-ipa.sh` builds an **unsigned** `.ipa` into `dist/`, named with a timestamp. iPhones only install signed apps, so sign it with your Apple ID first:
+Download **PhotoTidy-iOS-unsigned.ipa** from the [latest release](https://github.com/samratkomaravelli/Automation-Projects/releases/latest) on a computer, or build it yourself: `./build-ipa.sh` builds an **unsigned** `.ipa` into `dist/`, named with a timestamp. Tapping the file on an iPhone won't install it, because iPhones only install signed apps. Sign it with your Apple ID first:
 
 - **Sideloadly or AltStore** (Mac or Windows): open the `.ipa`, sign in with your Apple ID, plug in the iPhone and install.
 - **Xcode**: open `PhotoTidy.xcodeproj`, go to Signing & Capabilities, choose your team (add your Apple ID under Xcode › Settings › Accounts), plug in the iPhone and press Run.
